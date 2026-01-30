@@ -1,0 +1,15 @@
+{
+  "name": "cloudfront-signed-cookie-infra",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "echo 'No build needed'",
+    "cdk": "cdk",
+    "deploy": "cdk deploy --all --profile aws-3",
+    "destroy": "cdk destroy --all --profile aws-3",
+    "synth": "cdk synth --profile aws-3"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.170.0",
+    "constructs": "^10.0.0"
+  }
+}

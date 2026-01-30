@@ -1,0 +1,61 @@
+# SAM CLI configuration file for CloudFront Signed Cookie - Go Server
+# 
+# This file contains default configuration for sam deploy command.
+# Run `sam deploy --guided` for first-time deployment to set up parameters.
+
+version = 0.1
+
+[default]
+[default.global.parameters]
+stack_name = "cf-signed-cookie-go"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.validate.parameters]
+lint = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
+confirm_changeset = true
+resolve_s3 = true
+s3_prefix = "cf-signed-cookie-go"
+region = "us-east-1"
+image_repositories = []
+
+# Parameter overrides - uncomment and set values for deployment
+# parameter_overrides = "Environment=dev PublicKeyPem=\"-----BEGIN PUBLIC KEY-----\nYOUR_KEY_HERE\n-----END PUBLIC KEY-----\""
+
+[default.local_start_api.parameters]
+warm_containers = "EAGER"
+
+[default.local_start_lambda.parameters]
+warm_containers = "EAGER"
+
+# Development environment configuration
+[dev]
+[dev.deploy.parameters]
+stack_name = "cf-signed-cookie-go-dev"
+s3_prefix = "cf-signed-cookie-go-dev"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
+
+# Staging environment configuration
+[staging]
+[staging.deploy.parameters]
+stack_name = "cf-signed-cookie-go-staging"
+s3_prefix = "cf-signed-cookie-go-staging"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"
+
+# Production environment configuration
+[prod]
+[prod.deploy.parameters]
+stack_name = "cf-signed-cookie-go-prod"
+s3_prefix = "cf-signed-cookie-go-prod"
+region = "us-east-1"
+confirm_changeset = true
+capabilities = "CAPABILITY_IAM CAPABILITY_NAMED_IAM"

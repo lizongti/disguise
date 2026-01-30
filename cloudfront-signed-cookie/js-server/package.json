@@ -1,0 +1,36 @@
+{
+  "name": "cloudfront-signed-cookie-server",
+  "version": "1.0.0",
+  "description": "CloudFront Signed Cookie server library for JavaScript - Lambda@Edge validation",
+  "main": "src/lib/cookie-verifier.js",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "test:watch": "node --test --watch test/*.test.js",
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.js"
+  },
+  "keywords": [
+    "cloudfront",
+    "signed-cookie",
+    "aws",
+    "lambda-edge",
+    "cookie",
+    "verification",
+    "authentication"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "fast-check": "^3.15.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "files": [
+    "src/**/*.js",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": ""
+  }
+}

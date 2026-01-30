@@ -1,0 +1,264 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  CloudFront Signed Cookie - JavaScript Server
+  
+  This template deploys a CloudFront distribution with Lambda@Edge for 
+  signed cookie validation. It includes S3 bucket, OAC, public key, 
+  key group, and all necessary IAM roles.
+  
+  Note: Lambda@Edge functions must be deployed in us-east-1 region.
+  The CloudFront distribution can be accessed globally.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Deployment environment name
+
+  PublicKeyPem:
+    Type: String
+    Description: >
+      CloudFront public key in PEM format (including BEGIN/END markers).
+      This key is used to verify signed cookies.
+    NoEcho: true
+
+Globals:
+  Function:
+    Timeout: 5
+    Runtime: nodejs20.x
+    MemorySize: 128
+
+Resources:
+  # =============================================================================
+  # S3 Bucket for Private Content
+  # =============================================================================
+  ContentBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'cf-signed-cookie-${Environment}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: cloudfront-signed-cookie
+
+  # S3 Bucket Policy - Allow CloudFront OAC access
+  ContentBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ContentBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontOACAccess
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${ContentBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
+
+  # =============================================================================
+  # CloudFront Origin Access Control (OAC)
+  # =============================================================================
+  CloudFrontOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'cf-signed-cookie-oac-${Environment}'
+        Description: OAC for CloudFront Signed Cookie S3 origin
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # =============================================================================
+  # CloudFront Public Key and Key Group
+  # =============================================================================
+  CloudFrontPublicKey:
+    Type: AWS::CloudFront::PublicKey
+    Properties:
+      PublicKeyConfig:
+        Name: !Sub 'cf-signed-cookie-key-${Environment}'
+        Comment: Public key for CloudFront signed cookie verification
+        EncodedKey: !Ref PublicKeyPem
+        CallerReference: !Sub '${AWS::StackName}-${Environment}-${AWS::AccountId}'
+
+  CloudFrontKeyGroup:
+    Type: AWS::CloudFront::KeyGroup
+    Properties:
+      KeyGroupConfig:
+        Name: !Sub 'cf-signed-cookie-keygroup-${Environment}'
+        Comment: Key group for CloudFront signed cookie verification
+        Items:
+          - !Ref CloudFrontPublicKey
+
+  # =============================================================================
+  # Lambda@Edge Function and IAM Role
+  # Note: Lambda@Edge must be deployed in us-east-1
+  # =============================================================================
+  LambdaEdgeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'cf-signed-cookie-edge-role-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+                - edgelambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: cloudfront-signed-cookie
+
+  # Lambda@Edge function for viewer-request
+  # Validates signed cookies and passes verification result via ETag header
+  ViewerRequestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub 'cf-signed-cookie-viewer-request-${Environment}'
+      Description: Lambda@Edge function to validate CloudFront signed cookies
+      CodeUri: src/lambda/
+      Handler: viewer-request.handler
+      Role: !GetAtt LambdaEdgeRole.Arn
+      AutoPublishAlias: live
+      Tags:
+        Environment: !Ref Environment
+        Project: cloudfront-signed-cookie
+
+  # =============================================================================
+  # CloudFront Distribution
+  # =============================================================================
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'CloudFront Signed Cookie Distribution - ${Environment}'
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_All
+        
+        # Origins
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt ContentBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+            OriginAccessControlId: !Ref CloudFrontOAC
+
+        # Default Cache Behavior with signed cookie validation
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          
+          # Trusted Key Groups for signed cookie validation
+          TrustedKeyGroups:
+            - !Ref CloudFrontKeyGroup
+          
+          # Lambda@Edge association for viewer-request
+          LambdaFunctionAssociations:
+            - EventType: viewer-request
+              LambdaFunctionARN: !Ref ViewerRequestFunction.Version
+              IncludeBody: false
+          
+          # Cache Policy - CachingOptimized
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          
+          # Origin Request Policy - AllViewer (forward all headers)
+          OriginRequestPolicyId: 216adef6-5c7f-47e4-b989-5492eafa07d3
+
+        # Custom error responses
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ErrorCachingMinTTL: 10
+          - ErrorCode: 404
+            ErrorCachingMinTTL: 10
+
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: cloudfront-signed-cookie
+
+# =============================================================================
+# Outputs
+# =============================================================================
+Outputs:
+  CloudFrontDomain:
+    Description: CloudFront distribution domain name
+    Value: !GetAtt CloudFrontDistribution.DomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-CloudFrontDomain'
+
+  CloudFrontDistributionId:
+    Description: CloudFront distribution ID
+    Value: !Ref CloudFrontDistribution
+    Export:
+      Name: !Sub '${AWS::StackName}-DistributionId'
+
+  BucketName:
+    Description: S3 bucket name for private content
+    Value: !Ref ContentBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketName'
+
+  BucketArn:
+    Description: S3 bucket ARN
+    Value: !GetAtt ContentBucket.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketArn'
+
+  KeyPairId:
+    Description: CloudFront public key ID (Key-Pair-Id for signed cookies)
+    Value: !Ref CloudFrontPublicKey
+    Export:
+      Name: !Sub '${AWS::StackName}-KeyPairId'
+
+  KeyGroupId:
+    Description: CloudFront key group ID
+    Value: !Ref CloudFrontKeyGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-KeyGroupId'
+
+  ViewerRequestFunctionArn:
+    Description: Lambda@Edge viewer-request function ARN
+    Value: !GetAtt ViewerRequestFunction.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ViewerRequestFunctionArn'
+
+  ViewerRequestFunctionVersion:
+    Description: Lambda@Edge viewer-request function version ARN
+    Value: !Ref ViewerRequestFunction.Version
+    Export:
+      Name: !Sub '${AWS::StackName}-ViewerRequestFunctionVersion'

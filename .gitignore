@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+.aws-sam/
+
+# Build outputs
+*.zip
+dist/
+build/
+bootstrap
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+
+# Logs
+*.log
+
+# Keys (keep sample, ignore real keys)
+# keys/
+# cloudfront-signed-cookie/shared/keys/*.pem
+
+# CDK outputs
+cdk.out/
+cdk.out.deploy/
+cdk.out.diff/
+
+# Test coverage
+coverage/
+
+# Go
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib

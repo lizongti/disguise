@@ -1,0 +1,10 @@
+[
+  {
+    "ParameterKey": "Environment",
+    "ParameterValue": "dev"
+  },
+  {
+    "ParameterKey": "PublicKeyPem",
+    "ParameterValue": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8L3dWCPpA2GG+DMgFv2o\nc4oiUew4TZclJd6dckL+uJ5KVhHe7SZd69O2XxMhfqKoE9n3MrU/P2KgX/Y4Eulq\nZn/YoWZlxzm3lGH71hIoA5L1Cj5m9sOvxQIsQTsMSWKRBnJBYdIWiDzsY9a0DrTd\nUPzMsJpM56FjOpPCsJVaDJ2K/J0wX9KT0G2qsAX8LIbB4WcFM/dbMikW4Kd0Fg9t\nbw6w4MYaZXJ56cYGYjPyqKtjiN+GNcnyxnInToej9jZatYwRn1XCG0uVS0Udmn2U\nJZOyrLCT6ds0ORzJp+0s/Jcl9QFgZBZF0PQvB/xYwRJAXW9zBH7+6l8pt0nMRQYa\n4QIDAQAB\n-----END PUBLIC KEY-----"
+  }
+]

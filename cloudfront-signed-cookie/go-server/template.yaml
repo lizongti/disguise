@@ -1,0 +1,279 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  CloudFront Signed Cookie - Golang Server
+  
+  This template deploys a CloudFront distribution with Go Lambda for 
+  signed cookie validation. It includes S3 bucket, OAC, public key, 
+  key group, and all necessary IAM roles.
+  
+  Note: Go Lambda functions use the provided.al2023 runtime.
+  The CloudFront distribution can be accessed globally.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: dev
+    AllowedValues:
+      - dev
+      - staging
+      - prod
+    Description: Deployment environment name
+
+Globals:
+  Function:
+    Timeout: 5
+    MemorySize: 128
+
+Resources:
+  # =============================================================================
+  # S3 Bucket for Private Content
+  # =============================================================================
+  ContentBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub 'cf-signed-cookie-go-${Environment}-${AWS::AccountId}'
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: cloudfront-signed-cookie-go
+
+  # S3 Bucket Policy - Allow CloudFront OAC access
+  ContentBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref ContentBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: AllowCloudFrontOACAccess
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub '${ContentBucket.Arn}/*'
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub 'arn:aws:cloudfront::${AWS::AccountId}:distribution/${CloudFrontDistribution}'
+
+  # =============================================================================
+  # CloudFront Origin Access Control (OAC)
+  # =============================================================================
+  CloudFrontOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub 'cf-signed-cookie-go-oac-${Environment}'
+        Description: OAC for CloudFront Signed Cookie Go S3 origin
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # =============================================================================
+  # CloudFront Public Key and Key Group
+  # =============================================================================
+  CloudFrontPublicKey:
+    Type: AWS::CloudFront::PublicKey
+    Properties:
+      PublicKeyConfig:
+        Name: !Sub 'cf-signed-cookie-go-key-${Environment}'
+        Comment: Public key for CloudFront signed cookie verification (Go)
+        EncodedKey: |
+          -----BEGIN PUBLIC KEY-----
+          MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA8L3dWCPpA2GG+DMgFv2o
+          c4oiUew4TZclJd6dckL+uJ5KVhHe7SZd69O2XxMhfqKoE9n3MrU/P2KgX/Y4Eulq
+          Zn/YoWZlxzm3lGH71hIoA5L1Cj5m9sOvxQIsQTsMSWKRBnJBYdIWiDzsY9a0DrTd
+          UPzMsJpM56FjOpPCsJVaDJ2K/J0wX9KT0G2qsAX8LIbB4WcFM/dbMikW4Kd0Fg9t
+          bw6w4MYaZXJ56cYGYjPyqKtjiN+GNcnyxnInToej9jZatYwRn1XCG0uVS0Udmn2U
+          JZOyrLCT6ds0ORzJp+0s/Jcl9QFgZBZF0PQvB/xYwRJAXW9zBH7+6l8pt0nMRQYa
+          4QIDAQAB
+          -----END PUBLIC KEY-----
+        CallerReference: !Sub '${AWS::StackName}-${Environment}-${AWS::AccountId}'
+
+  CloudFrontKeyGroup:
+    Type: AWS::CloudFront::KeyGroup
+    Properties:
+      KeyGroupConfig:
+        Name: !Sub 'cf-signed-cookie-go-keygroup-${Environment}'
+        Comment: Key group for CloudFront signed cookie verification (Go)
+        Items:
+          - !Ref CloudFrontPublicKey
+
+  # =============================================================================
+  # Go Lambda Function and IAM Role
+  # =============================================================================
+  LambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub 'cf-signed-cookie-go-lambda-role-${Environment}'
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: cloudfront-signed-cookie-go
+
+  # Go Lambda function for cookie verification
+  # Note: Lambda@Edge doesn't support Go, so this is a regular Lambda
+  # that can be invoked via Lambda Function URL or API Gateway
+  ViewerRequestFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: go1.x
+    Properties:
+      FunctionName: !Sub 'cf-signed-cookie-go-viewer-request-${Environment}'
+      Description: Go Lambda function to validate CloudFront signed cookies
+      CodeUri: cmd/lambda/
+      Handler: bootstrap
+      Runtime: provided.al2023
+      Architectures:
+        - x86_64
+      Role: !GetAtt LambdaRole.Arn
+      Environment:
+        Variables:
+          KEY_PAIR_ID: !Ref CloudFrontPublicKey
+      Tags:
+        Environment: !Ref Environment
+        Project: cloudfront-signed-cookie-go
+
+  # Lambda Function URL for direct invocation
+  ViewerRequestFunctionUrl:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: NONE
+      TargetFunctionArn: !GetAtt ViewerRequestFunction.Arn
+
+  ViewerRequestFunctionUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ViewerRequestFunction
+      Action: lambda:InvokeFunctionUrl
+      Principal: '*'
+      FunctionUrlAuthType: NONE
+
+  # =============================================================================
+  # CloudFront Distribution
+  # Note: Since Lambda@Edge doesn't support Go, this distribution uses
+  # CloudFront's built-in signed cookie validation via TrustedKeyGroups
+  # =============================================================================
+  CloudFrontDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub 'CloudFront Signed Cookie Distribution (Go) - ${Environment}'
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_All
+        
+        # Origins
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt ContentBucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ''
+            OriginAccessControlId: !Ref CloudFrontOAC
+
+        # Default Cache Behavior with signed cookie validation
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods:
+            - GET
+            - HEAD
+            - OPTIONS
+          CachedMethods:
+            - GET
+            - HEAD
+          Compress: true
+          
+          # Trusted Key Groups for signed cookie validation
+          TrustedKeyGroups:
+            - !Ref CloudFrontKeyGroup
+          
+          # Cache Policy - CachingOptimized
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+
+        # Custom error responses
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ErrorCachingMinTTL: 10
+          - ErrorCode: 404
+            ErrorCachingMinTTL: 10
+
+      Tags:
+        - Key: Environment
+          Value: !Ref Environment
+        - Key: Project
+          Value: cloudfront-signed-cookie-go
+
+# =============================================================================
+# Outputs
+# =============================================================================
+Outputs:
+  CloudFrontDomain:
+    Description: CloudFront distribution domain name
+    Value: !GetAtt CloudFrontDistribution.DomainName
+    Export:
+      Name: !Sub '${AWS::StackName}-CloudFrontDomain'
+
+  CloudFrontDistributionId:
+    Description: CloudFront distribution ID
+    Value: !Ref CloudFrontDistribution
+    Export:
+      Name: !Sub '${AWS::StackName}-DistributionId'
+
+  BucketName:
+    Description: S3 bucket name for private content
+    Value: !Ref ContentBucket
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketName'
+
+  BucketArn:
+    Description: S3 bucket ARN
+    Value: !GetAtt ContentBucket.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-BucketArn'
+
+  KeyPairId:
+    Description: CloudFront public key ID (Key-Pair-Id for signed cookies)
+    Value: !Ref CloudFrontPublicKey
+    Export:
+      Name: !Sub '${AWS::StackName}-KeyPairId'
+
+  KeyGroupId:
+    Description: CloudFront key group ID
+    Value: !Ref CloudFrontKeyGroup
+    Export:
+      Name: !Sub '${AWS::StackName}-KeyGroupId'
+
+  ViewerRequestFunctionArn:
+    Description: Go Lambda viewer-request function ARN
+    Value: !GetAtt ViewerRequestFunction.Arn
+    Export:
+      Name: !Sub '${AWS::StackName}-ViewerRequestFunctionArn'
+
+  ViewerRequestFunctionUrl:
+    Description: Go Lambda function URL for direct invocation
+    Value: !GetAtt ViewerRequestFunctionUrl.FunctionUrl
+    Export:
+      Name: !Sub '${AWS::StackName}-ViewerRequestFunctionUrl'

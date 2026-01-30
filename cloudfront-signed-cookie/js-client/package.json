@@ -1,0 +1,36 @@
+{
+  "name": "cloudfront-signed-cookie-client",
+  "version": "1.0.0",
+  "description": "CloudFront Signed Cookie client library for JavaScript",
+  "main": "src/index.js",
+  "scripts": {
+    "test": "jest",
+    "test:watch": "jest --watch",
+    "test:coverage": "jest --coverage"
+  },
+  "keywords": [
+    "cloudfront",
+    "signed-cookie",
+    "aws",
+    "cookie",
+    "authentication",
+    "authorization"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "fast-check": "^3.15.0"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "files": [
+    "src/**/*.js",
+    "README.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": ""
+  }
+}

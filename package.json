@@ -1,0 +1,15 @@
+{
+  "name": "cloudfront-signed-cookie",
+  "version": "1.0.0",
+  "description": "CloudFront 签名 Cookie 系统",
+  "main": "src/index.js",
+  "scripts": {
+    "generate-keys": "node scripts/generate-keys.js",
+    "validate": "node scripts/validate-config.js",
+    "test": "node --test test/**/*.test.js",
+    "deploy": "cd infra && cdk deploy --all --profile aws-3",
+    "destroy": "cd infra && cdk destroy --all --profile aws-3"
+  },
+  "keywords": ["cloudfront", "lambda-edge", "signed-cookie", "aws"],
+  "license": "MIT"
+}

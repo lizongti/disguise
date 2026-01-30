@@ -1,0 +1,16 @@
+{
+  "name": "cloudfront-signed-cookie-cross-language-tests",
+  "version": "1.0.0",
+  "description": "Cross-language compatibility tests for CloudFront Signed Cookie",
+  "scripts": {
+    "test": "node --test *.test.js",
+    "test:watch": "node --test --watch *.test.js",
+    "test:pbt": "node --test cross-language-pbt.test.js"
+  },
+  "devDependencies": {
+    "fast-check": "^3.15.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
